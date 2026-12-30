@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>ワイヤレス温度計接続テスト</title>
+<style>
+  :root{
+    --bg:#eef1f4; --panel:#ffffff; --panel2:#f6f8fa; --ink:#17202a; --sub:#5a6a78;
+    --line:#d5dde4; --accent:#c62828; --accent-ink:#ffffff; --ok:#137a3f; --ok-bg:#e3f3e8;
+    --warn:#9a5b00; --warn-bg:#fdf0d8; --err:#b3261e; --err-bg:#fbe7e5; --info-bg:#e6eef7;
+    --graph:#c62828;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#12171c; --panel:#1b222a; --panel2:#161d24; --ink:#e8eef3; --sub:#9db0bf;
+      --line:#2e3a45; --accent:#e05252; --accent-ink:#ffffff; --ok:#5fc98a; --ok-bg:#17301f;
+      --warn:#e8b45a; --warn-bg:#362a12; --err:#ff9a93; --err-bg:#3a1d1b; --info-bg:#1d2c3d;
+      --graph:#ff8a80;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,system-ui,sans-serif;
+    line-height:1.6;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  main{max-width:980px;margin:0 auto;padding:20px 16px 40px}
+  .lead{font-size:1rem;margin:4px 0 16px}
+  .lead b{white-space:nowrap}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 16px}
+  h2{font-size:1.05rem;margin:0 0 12px;letter-spacing:.02em}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:.85rem;border:1px solid var(--line);border-radius:999px;padding:4px 12px;background:var(--panel2)}
+  .chip .dot{width:9px;height:9px;border-radius:50%;background:var(--sub);flex:none}
+  .chip.ok .dot{background:var(--ok)} .chip.ng .dot{background:var(--err)} .chip.wait .dot{background:var(--warn)}
+  .btnrow{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .moderow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
+  .moderow .lbl{font-weight:700;font-size:.92rem}
+  button{font:inherit;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);padding:10px 18px;min-height:48px;cursor:pointer}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .modebtn{padding:8px 16px;min-height:44px;font-size:.95rem}
+  .modebtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  #connectBtn{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-size:1.1rem;padding:14px 30px;min-height:56px}
+  #connectBtn:not(:disabled):hover{filter:brightness(1.08)}
+  #disconnectBtn:not(:disabled):hover{border-color:var(--err);color:var(--err)}
+  .status{margin-top:14px;border-radius:10px;padding:12px 14px;background:var(--info-bg);font-size:.95rem;white-space:pre-wrap;word-break:break-word}
+  .status.ok{background:var(--ok-bg)} .status.warn{background:var(--warn-bg)} .status.err{background:var(--err-bg)}
+  .status .detail{display:block;margin-top:4px;font-size:.85rem;color:var(--sub);word-break:break-all}
+  .grid{display:grid;gap:12px}
+  .devinfo{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .kv{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+  .kv .k{font-size:.8rem;color:var(--sub)}
+  .kv .v{font-size:1.05rem;font-weight:700;word-break:break-all}
+  .sensorchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .sensorchips span{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:4px 10px;font-size:.88rem;font-family:var(--mono)}
+  .bigtemp{text-align:center;padding:8px 0 2px}
+  .bigtemp .lbl{font-size:.95rem;font-weight:700;color:var(--sub)}
+  .bigtemp .lbl .en{font-family:var(--mono);font-weight:400;font-size:.85rem}
+  .bigtemp .val{font-family:var(--mono);font-weight:700;line-height:1.1;font-size:clamp(4rem,18vw,7.5rem);color:var(--accent)}
+  .bigtemp .val .unit{font-size:.38em;color:var(--sub)}
+  .bigtemp .sub{font-size:.9rem;color:var(--sub)}
+  .stats{grid-template-columns:repeat(4,1fr);margin:14px 0}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 6px;text-align:center}
+  .stat .k{font-size:.8rem;color:var(--sub)}
+  .stat .v{font-family:var(--mono);font-size:clamp(1.2rem,5vw,2rem);font-weight:700;line-height:1.25;word-break:break-all}
+  .stat .u{font-size:.82rem;color:var(--sub)}
+  .stat.rate{border-color:var(--accent)} .stat.rate .v{color:var(--accent)}
+  table{width:100%;border-collapse:collapse;font-size:.93rem}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{font-size:.8rem;color:var(--sub);font-weight:700}
+  td.val{font-family:var(--mono);font-weight:700;text-align:right;white-space:nowrap}
+  td.unit{font-family:var(--mono);color:var(--sub);white-space:nowrap}
+  td.name .en{font-family:var(--mono);font-size:.8rem;color:var(--sub)}
+  tr.priority td{background:var(--panel2)} tr.priority td.name{font-weight:700}
+  .empty{color:var(--sub);font-size:.93rem;margin:0}
+  ul.notes{margin:0;padding-left:1.3em}
+  ul.notes li{margin:6px 0}
+  #graphCanvas{width:100%;height:auto;display:block;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
+  .demobadge{display:none;background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:6px 12px;font-weight:700;font-size:.9rem;margin:0 0 10px}
+  .demobadge.on{display:block}
+  #diagLog{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:var(--mono);font-size:.78rem;line-height:1.55;white-space:pre-wrap;word-break:break-all;max-height:340px;overflow:auto;margin:12px 0 0}
+  footer{font-size:.82rem;color:var(--sub);padding:4px 6px 0;line-height:1.7}
+  @media (max-width:560px){
+    main{padding:14px 10px 32px}
+    section{padding:14px}
+    .stats{grid-template-columns:repeat(2,1fr);gap:8px}
+    th,td{padding:7px 6px}
+    #connectBtn,#disconnectBtn{width:100%}
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="lead">PASCOワイヤレス温度センサー（<b>PS-3201</b>、本体番号<b>577-540</b>）に、ブラウザのWeb Bluetoothで直接つながるかを試す接続テスト用ページです。接続できたら、温度の現在値、センサーと測定項目の一覧、全項目の現在値、そして「1秒間に何個読めるか」を表示します。実機では接続に成功しましたが、ライブラリ経由の温度が−46.80℃で固定したため、装置から届く生データを直接換算して表示する方式に修正しました。この修正版の実機再確認はまだです。</p>
+
+  <section aria-labelledby="h-connect">
+    <h2 id="h-connect">接続</h2>
+    <div class="chips">
+      <span class="chip wait" id="chipBle"><span class="dot"></span><span>Web Bluetooth：確認中</span></span>
+      <span class="chip wait" id="chipSecure"><span class="dot"></span><span>安全な接続：確認中</span></span>
+      <span class="chip wait" id="chipLib"><span class="dot"></span><span>ライブラリ：読み込み中</span></span>
+    </div>
+    <div class="btnrow">
+      <button id="connectBtn" type="button">温度センサーに接続</button>
+      <button id="disconnectBtn" type="button">切断</button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite">センサーの電源を入れて、赤いランプが点滅していることを確認してから「温度センサーに接続」を押してください。ブラウザのデバイス選択画面が開くので、本体番号577-540のものを選んでください。</div>
+  </section>
+
+  <section aria-labelledby="h-device" id="deviceSection" hidden>
+    <h2 id="h-device">接続したデバイス</h2>
+    <div class="grid devinfo">
+      <div class="kv"><div class="k">デバイス名</div><div class="v" id="devName">—</div></div>
+      <div class="kv"><div class="k">シリアルID（本体番号）</div><div class="v" id="devSerial">—</div></div>
+    </div>
+    <div class="sensorchips" id="sensorList" aria-label="センサー一覧"></div>
+  </section>
+
+  <section aria-labelledby="h-live">
+    <h2 id="h-live">温度の現在値と取得速度</h2>
+    <div class="bigtemp">
+      <div class="lbl">温度 <span class="en" id="tempName">Temperature</span></div>
+      <div class="val"><span id="tempValue">—</span><span class="unit" id="tempUnit"> ℃</span></div>
+      <div class="sub" id="tempNote">まだ接続していません。接続すると、ここに温度が大きく表示されます。</div>
+    </div>
+    <div class="moderow" role="group" aria-label="読み取り間隔" style="margin-top:14px">
+      <span class="lbl">読み取り間隔：</span>
+      <button type="button" class="modebtn intervalBtn" data-ms="1000" aria-pressed="false">1秒</button>
+      <button type="button" class="modebtn intervalBtn" data-ms="500" aria-pressed="true">0.5秒</button>
+      <button type="button" class="modebtn intervalBtn" data-ms="100" aria-pressed="false">0.1秒（最大10Hz）</button>
+      <button type="button" class="modebtn" id="copyBtn">結果をコピー</button>
+    </div>
+    <div class="grid stats">
+      <div class="stat"><div class="k">取得回数</div><div class="v" id="statCount">0</div><div class="u">回</div></div>
+      <div class="stat"><div class="k">経過時間</div><div class="v" id="statTime">0.0</div><div class="u">秒</div></div>
+      <div class="stat rate"><div class="k">平均の取得速度</div><div class="v" id="statRate">—</div><div class="u">個／秒</div></div>
+      <div class="stat"><div class="k">最後に値が変わった時刻</div><div class="v" id="statChanged" style="font-size:clamp(1rem,4vw,1.4rem)">—</div><div class="u" id="statChangedAgo">温度が変わると更新</div></div>
+    </div>
+    <p class="empty">接続後は、プローブを手で握ったり、ぬるま湯に入れたりして、温度の値と下のグラフが動くか見てください。値が変わらないときは「最後に値が変わった時刻」と診断ログの生データが切り分けの手がかりになります。</p>
+  </section>
+
+  <section aria-labelledby="h-graph">
+    <h2 id="h-graph">温度の推移グラフ</h2>
+    <p class="demobadge" id="demoBadge">デモデータを表示中です（実機の測定値ではありません）</p>
+    <div class="moderow">
+      <button type="button" class="modebtn" id="csvBtn">CSV保存</button>
+      <button type="button" class="modebtn" id="demoBtn">デモデータ表示</button>
+      <button type="button" class="modebtn" id="clearGraphBtn">グラフを消す</button>
+    </div>
+    <p class="empty" id="recordInfo" style="margin:0 0 12px">記録：0点</p>
+    <canvas id="graphCanvas" width="920" height="460" aria-label="時刻と温度のグラフ"></canvas>
+  </section>
+
+  <section aria-labelledby="h-all">
+    <h2 id="h-all">測定項目の一覧と現在値</h2>
+    <p class="empty" id="tableEmpty">接続すると、装置が返す測定項目すべて（名称は装置の返却どおり）と単位、現在値が表で表示されます。</p>
+    <table id="measureTable" hidden>
+      <thead><tr><th>測定項目</th><th>単位</th><th style="text-align:right">現在値</th></tr></thead>
+      <tbody id="measureBody"></tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="h-diag">
+    <h2 id="h-diag">診断（値が更新されない原因の切り分け）</h2>
+    <p class="empty" style="margin:0 0 12px">「温度を1回だけ読む」は、連続読み取りを止めてから単独で1回読みます。下のログには、装置から届いた生の通知データ（serviceId・先頭バイト・長さ・バイト列）と、生データraw値・換算温度も記録されます。実機では全応答がserviceId=0・形式[c0 00 05＋生データ2バイト]で返り、ライブラリが捨ててしまうため、この生データを直接換算して温度表示・グラフ・CSVに使っています。終わったら「診断ログをコピー」で送れます。</p>
+    <div class="moderow">
+      <button type="button" class="modebtn" id="diagOnce">温度を1回だけ読む</button>
+      <button type="button" class="modebtn" id="diagResume">連続読み取りを再開</button>
+      <button type="button" class="modebtn" id="diagCopy">診断ログをコピー</button>
+      <button type="button" class="modebtn" id="diagClear">ログを消す</button>
+    </div>
+    <pre id="diagLog">（まだ記録はありません）</pre>
+  </section>
+
+  <section aria-labelledby="h-notes">
+    <h2 id="h-notes">使い方と注意</h2>
+    <ul class="notes">
+      <li><b>ブラウザはChromeまたはEdge</b>（Chromium系）で開いてください。FirefoxとSafariはWeb Bluetoothに対応していません。iPhone／iPadのブラウザでも使えません。</li>
+      <li>Web Bluetoothは<b>HTTPSのページかlocalhost</b>でしか動きません。HTMLファイルを直接開く形（file://）では使えない場合があるため、HTTPSの埋め込み版／公開リンクから開くのが確実です。また、接続用ライブラリの読み込みに<b>インターネット接続が必要</b>です。</li>
+      <li>センサーの<b>電源を入れ、赤いランプが点滅</b>している状態で接続してください。緑ランプが点灯したままのときは、すでに別のアプリと接続しています。</li>
+      <li><b>SPARKvueやCapstoneなど他のアプリがセンサーと接続していない</b>ことを確認してください。同時に接続できるのは1つだけです。</li>
+      <li>デバイス選択画面では、本体番号<b>577-540</b>のものを選んでください。近くに別のPASCOセンサーがあると、一覧に混ざって出ることがあります。</li>
+      <li>プローブの測定範囲は<b>−40〜125℃</b>ですが、本体側の耐熱はそれより低く約<b>−10〜40℃</b>です。熱い液体を測るときはプローブだけを入れ、本体は離してください。</li>
+      <li>温度は、装置から届く生データ（raw）を <b>T = raw×0.00268127−46.85</b> で直接換算して表示しています。以前の版で−46.80℃に固定したのは、ライブラリが生データ0の値を表示し続けていたためです。修正版の実機再確認はまだのため、表示が室温付近で、プローブを握ると上がるか見てください。</li>
+      <li>うまくつながらないときは、センサーの電源を切って入れ直し、ブラウザのタブを前面にしたまま、もう一度試してください。値が固まって見えるときは、診断ログをコピーして送ってください。</li>
+    </ul>
+  </section>
+
+  <footer>
+    出典・ライセンス: pasco-ble 0.3.70（Copyright (c) 2024 Martin Veillette、個人・非商用・教育利用のみ可）。PASCO公式Pythonライブラリを参考にした独立実装で、公式のものではありません。PASCOはPASCO Scientificの登録商標です。
+  </footer>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var LIB_URL = "https://esm.sh/pasco-ble@0.3.70";
+  var LABELS = { Temperature:"温度", BatteryLevel:"バッテリー" };
+
+  var $ = function(id){ return document.getElementById(id); };
+  var connectBtn=$("connectBtn"), disconnectBtn=$("disconnectBtn"), statusEl=$("status");
+
+  var device=null, connected=false, connecting=false;
+  var sensors=[], measurements=[], units={}, valueCells={};
+  var tempName=null; // 装置が返した温度項目の正確な名称
+  var count=0, startTime=0, libPromise=null, PASCOBLEDevice=null;
+  var intervalMs=500, lastData={}, lastTemp=null, lastChangedAt=null;
+  var streamGen=0, streaming=false, streamIterator=null;
+  var records=[], demoMode=false, graphStartWall=null;
+  // 生データ直接デコード（実機PS-3201で確認した応答形式と換算式）
+  // 応答は serviceId=0 で [0xc0, 0x00, 0x05, lo, hi] の形で届く。
+  // pasco-ble 0.3.70 の protocol-handler.js では 0xc0=GRSP_RESULT、0x05=GCMD_READ_ONE_SAMPLE で、
+  // 末尾2バイトが測定データ本体。ライブラリは serviceId>0 の通知だけをセンサーへ渡す
+  // （pasco-ble-device.js の _handleNotification）ため、この応答は捨てられ、
+  // 生データ0の換算値が表示され続けた（実機で−46.80℃固定）。
+  // 換算式は同パッケージ datasheets.js のセンサー定義（id 2020, WirelessTemperatureSensor）による:
+  //   RawTemperature (ID 0, RawDigital, DataSize 2) が末尾2バイトのリトルエンディアン値 raw
+  //   UncalTemperature (ID 2, LinearConv, Inputs '0', Params '0.00268127,-46.85')
+  //     → T = raw * 0.00268127 - 46.85
+  //   Temperature (ID 1, UserCal, Inputs '2', Params '0,0,100,100') は恒等変換（傾き1・切片0）
+  // raw=0 では T=-46.85 で、Temperature の Precision=1（小数1位へ丸め）により
+  // ライブラリ表示が−46.80℃になっていたこととも一致する。
+  // 実機ログの raw=25868 → 22.51℃、raw=28468 → 29.48℃、raw 4刻み = 約0.011℃。
+  var rawMode=false, lastRaw=null, lastRawTemp=null, rawSeq=0;
+  function decodeRawTemp(data){
+    if(!data || data.length<5) return null;
+    if(data[0]!==0xc0 || data[1]!==0x00 || data[2]!==0x05) return null;
+    var raw=(data[3]&0xff) | ((data[4]&0xff)<<8);
+    return { raw:raw, temp:raw*0.00268127-46.85 };
+  }
+
+  function setStatus(kind, text, detail){
+    statusEl.className = "status" + (kind ? " " + kind : "");
+    statusEl.textContent = text;
+    if(detail){
+      var d=document.createElement("span"); d.className="detail"; d.textContent=detail;
+      statusEl.appendChild(d);
+    }
+  }
+  function setChip(id, kind, text){
+    var el=$(id); el.className="chip "+kind;
+    el.lastElementChild.textContent=text;
+  }
+  function fmt(v){
+    if(v===null||v===undefined||typeof v!=="number"||!isFinite(v)) return "—";
+    var a=Math.abs(v);
+    if(a!==0 && (a<0.0001 || a>=100000)) return v.toExponential(2);
+    if(a>=100) return v.toFixed(1);
+    if(a>=10) return v.toFixed(2);
+    if(a>=1) return v.toFixed(3);
+    return v.toFixed(4);
+  }
+  function fmtTemp(v){
+    if(v===null||v===undefined||typeof v!=="number"||!isFinite(v)) return "—";
+    return v.toFixed(2);
+  }
+  function labelOf(name){ return LABELS[name] || name; }
+  function asName(item){
+    if(typeof item==="string") return item;
+    if(item && typeof item==="object") return item.name || item.sensorName || item.measurement || JSON.stringify(item);
+    return String(item);
+  }
+  function clockText(d){
+    return d.toTimeString().slice(0,8);
+  }
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+
+  // ---- diagnostic log ----
+  var diagLines=[], diagNotifyCount=0, diagNotifyByKey={};
+  function diagTime(){ var d=new Date(); return clockText(d)+"."+String(d.getMilliseconds()).padStart(3,"0"); }
+  function diagLog(text){
+    diagLines.push("["+diagTime()+"] "+text);
+    if(diagLines.length>400) diagLines.splice(0,diagLines.length-400);
+    var el=$("diagLog"); el.textContent=diagLines.join("\n"); el.scrollTop=el.scrollHeight;
+  }
+  function hexBytes(data){
+    try{ return Array.from(data||[]).map(function(b){return Number(b).toString(16).padStart(2,"0");}).join(" "); }
+    catch(e){ return String(data); }
+  }
+  function diagLogger(level){
+    return function(){
+      var parts=Array.prototype.slice.call(arguments).map(function(a){
+        if(a instanceof Error) return a.message;
+        if(a && typeof a==="object"){ try{ return JSON.stringify(a); }catch(e){ return String(a); } }
+        return String(a);
+      });
+      diagLog("lib-"+level+": "+parts.join(" "));
+    };
+  }
+
+  // ---- environment check ----
+  var hasBle = !!navigator.bluetooth;
+  var secure = !!window.isSecureContext;
+  setChip("chipBle", hasBle?"ok":"ng", hasBle?"Web Bluetooth：使えます":"Web Bluetooth：使えません");
+  setChip("chipSecure", secure?"ok":"ng", secure?"安全な接続（HTTPS等）：はい":"安全な接続（HTTPS等）：いいえ");
+  if(!hasBle){
+    setStatus("err","このブラウザではWeb Bluetoothが使えません。ChromeまたはEdgeで、HTTPSのページから開いてください。",
+      "Firefox・Safari・iPhone／iPadのブラウザはWeb Bluetoothに対応していません。HTMLファイルを直接開く形（file://）でも使えない場合があります。");
+  } else if(!secure){
+    setStatus("warn","このページは安全な接続（HTTPSまたはlocalhost）で開かれていないため、Web Bluetoothが使えない可能性があります。HTTPSの埋め込み版／公開リンクから開いてください。");
+  }
+
+  // ---- preload library (keep click -> scan() within user gesture) ----
+  function loadLibrary(){
+    if(PASCOBLEDevice) return Promise.resolve(PASCOBLEDevice);
+    if(libPromise) return libPromise;
+    libPromise = import(LIB_URL).then(function(mod){
+      PASCOBLEDevice = mod.PASCOBLEDevice;
+      if(!PASCOBLEDevice) throw new Error("PASCOBLEDevice が見つかりません");
+      setChip("chipLib","ok","ライブラリ：読み込み済み");
+      return PASCOBLEDevice;
+    }).catch(function(err){
+      libPromise=null;
+      setChip("chipLib","ng","ライブラリ：読み込み失敗");
+      throw err;
+    });
+    return libPromise;
+  }
+  loadLibrary().catch(function(){ /* shown on connect attempt */ });
+
+  // ---- graph ----
+  function updateRecordInfo(){
+    var el=$("recordInfo");
+    el.textContent="記録："+records.length+"点"+(records.length?"（"+records[records.length-1].t.toFixed(1)+"秒）":"")+(demoMode?" ／ デモデータ":"");
+  }
+  function drawGraph(){
+    var c=$("graphCanvas"); if(!c) return;
+    var dpr=window.devicePixelRatio||1;
+    var cssW=c.clientWidth||920, cssH=Math.round(cssW*0.5);
+    if(c.width!==Math.round(cssW*dpr)){ c.width=Math.round(cssW*dpr); c.height=Math.round(cssH*dpr); }
+    var ctx=c.getContext("2d");
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    var W=cssW,H=cssH;
+    var styles=getComputedStyle(document.documentElement);
+    var ink=styles.getPropertyValue("--ink").trim()||"#17202a";
+    var sub=styles.getPropertyValue("--sub").trim()||"#5a6a78";
+    var line=styles.getPropertyValue("--line").trim()||"#d5dde4";
+    var graph=styles.getPropertyValue("--graph").trim()||"#c62828";
+    ctx.clearRect(0,0,W,H);
+    var L=56,R=14,T=16,B=50, pw=W-L-R, ph=H-T-B;
+    ctx.strokeStyle=line; ctx.lineWidth=1; ctx.strokeRect(L,T,pw,ph);
+    ctx.fillStyle=ink; ctx.font="bold 14px sans-serif";
+    ctx.fillText("温度（℃）",L+4,T+16);
+    if(records.length<2){
+      ctx.fillStyle=sub; ctx.font="14px sans-serif";
+      ctx.fillText("接続して温度が届くと、ここに推移が表示されます。「デモデータ表示」でも確認できます。",L+8,T+ph/2);
+      ctx.fillText("時刻（秒）",L+pw/2-32,T+ph+40);
+      return;
+    }
+    var tMax=Math.max(10,records[records.length-1].t);
+    var mn=Infinity,mx=-Infinity;
+    records.forEach(function(r){ if(r.temp<mn)mn=r.temp; if(r.temp>mx)mx=r.temp; });
+    if(mx-mn<1){ var mid=(mx+mn)/2; mx=mid+0.5; mn=mid-0.5; }
+    var pad=(mx-mn)*0.12; mx+=pad; mn-=pad;
+    function X(t){return L+pw*t/tMax;}
+    function Y(v){return T+ph-(v-mn)/(mx-mn)*ph;}
+    ctx.font="12px sans-serif"; ctx.fillStyle=sub;
+    for(var i=0;i<=4;i++){
+      var v=mn+(mx-mn)*i/4, y=Y(v);
+      ctx.strokeStyle=line; ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(L+pw,y); ctx.stroke();
+      ctx.fillText(v.toFixed(1),8,y+4);
+      var tt=tMax*i/4;
+      ctx.fillText(tt.toFixed(0),X(tt)-6,T+ph+20);
+    }
+    ctx.fillText("時刻（秒）",L+pw/2-32,T+ph+40);
+    ctx.strokeStyle=graph; ctx.lineWidth=2.4; ctx.beginPath();
+    records.forEach(function(r,i){ var px=X(r.t),py=Y(r.temp); if(i===0)ctx.moveTo(px,py); else ctx.lineTo(px,py); });
+    ctx.stroke();
+    var last=records[records.length-1];
+    ctx.fillStyle=graph; ctx.beginPath(); ctx.arc(X(last.t),Y(last.temp),4,0,Math.PI*2); ctx.fill();
+    ctx.font="bold 14px sans-serif";
+    ctx.fillText(fmtTemp(last.temp)+" ℃",Math.min(X(last.t)+8,L+pw-76),Math.max(Y(last.temp)-8,T+16));
+  }
+  window.addEventListener("resize",drawGraph);
+
+  function addRecord(temp, raw){
+    if(typeof temp!=="number"||!isFinite(temp)) return;
+    if(demoMode){ demoMode=false; $("demoBadge").className="demobadge"; records=[]; graphStartWall=null; }
+    var now=new Date();
+    if(!graphStartWall) graphStartWall=now;
+    records.push({t:(now-graphStartWall)/1000, wall:now, temp:temp, raw:(typeof raw==="number"?raw:null)});
+    if(records.length>20000) records.splice(0,records.length-20000);
+    updateRecordInfo();
+    drawGraph();
+  }
+
+  // ---- display ----
+  function buildTable(){
+    var ordered = (tempName?[tempName]:[]).concat(measurements.filter(function(n){return n!==tempName;}));
+    var body=$("measureBody"); body.innerHTML=""; valueCells={};
+    ordered.forEach(function(name){
+      var tr=document.createElement("tr");
+      if(name===tempName) tr.className="priority";
+      var tdName=document.createElement("td"); tdName.className="name";
+      tdName.textContent=labelOf(name);
+      if(LABELS[name]){
+        var en=document.createElement("div"); en.className="en"; en.textContent=name;
+        tdName.appendChild(en);
+      }
+      var tdUnit=document.createElement("td"); tdUnit.className="unit"; tdUnit.textContent=units[name]||"—";
+      var tdVal=document.createElement("td"); tdVal.className="val"; tdVal.textContent="—";
+      tr.appendChild(tdName); tr.appendChild(tdUnit); tr.appendChild(tdVal);
+      body.appendChild(tr); valueCells[name]=tdVal;
+    });
+    $("tableEmpty").hidden=true;
+    $("measureTable").hidden=false;
+  }
+  function updateStats(){
+    var elapsed=startTime?(performance.now()-startTime)/1000:0;
+    $("statCount").textContent=String(count);
+    $("statTime").textContent=elapsed.toFixed(1);
+    $("statRate").textContent = elapsed>0.2 ? (count/elapsed).toFixed(2) : "—";
+    if(lastChangedAt){
+      $("statChanged").textContent=clockText(lastChangedAt);
+      var ago=Math.max(0,Math.round((Date.now()-lastChangedAt.getTime())/1000));
+      $("statChangedAgo").textContent=ago===0?"たった今変わりました":ago+"秒前に変わりました";
+    }
+  }
+  setInterval(function(){ if(connected) updateStats(); },500);
+
+  function showData(data, raw){
+    for(var name in data){
+      lastData[name]=data[name];
+      if(valueCells[name]) valueCells[name].textContent=fmt(data[name]);
+    }
+    if(tempName && data[tempName]!==undefined){
+      var v=data[tempName];
+      $("tempValue").textContent=fmtTemp(v);
+      $("tempUnit").textContent=" ℃";
+      if(typeof v==="number" && isFinite(v)){
+        if(lastTemp===null || v!==lastTemp){
+          lastTemp=v; lastChangedAt=new Date();
+        }
+        addRecord(v, raw);
+      }
+    }
+    updateStats();
+  }
+  // 生データ経路が温度を担当しているとき、ライブラリ値のうち温度以外だけを表へ反映する
+  // （温度を二重に数えたりグラフへ二重に記録したりしないため）。
+  function showOtherData(data){
+    if(!data) return;
+    for(var name in data){
+      if(name===tempName) continue;
+      lastData[name]=data[name];
+      if(valueCells[name]) valueCells[name].textContent=fmt(data[name]);
+    }
+  }
+
+  // ---- continuous reading via library stream API ----
+  function stopStream(){
+    streamGen++;
+    streaming=false;
+    if(streamIterator && streamIterator.return){
+      try{ streamIterator.return(); }catch(e){ /* ignore */ }
+    }
+    streamIterator=null;
+  }
+  async function startStream(){
+    if(!connected || !device) return;
+    stopStream();
+    var gen=streamGen;
+    streaming=true;
+    count=0; startTime=performance.now(); updateStats();
+    diagLog("連続読み取りを開始します（項目 "+measurements.length+"件: "+measurements.join(", ")+" ／ 間隔 "+intervalMs+"ms）");
+    var failures=0;
+    // 読み取り要求への応答通知は、ライブラリの読み取りが返る前に届く。
+    // 生データ[c0 00 05 lo hi]が届いていれば通知側で数えて表示済みなので、
+    // ここではライブラリ値を温度として二重に数えない。生データが届かない個体
+    // （serviceId>0で返りライブラリが正しく換算する等）では従来どおりライブラリ値を使う。
+    var lastSeenRawSeq=rawSeq, staleYields=0;
+    function handleLibraryData(data){
+      if(rawMode){
+        showOtherData(data);
+        if(rawSeq===lastSeenRawSeq){
+          staleYields++;
+          diagLog("読み取り要求への生データ応答が届いていません（連続 "+staleYields+" 回）");
+          return staleYields<5;
+        }
+        staleYields=0; lastSeenRawSeq=rawSeq; failures=0;
+        return true;
+      }
+      var vals=Object.keys(data||{}).map(function(k){return data[k];});
+      var anyValue=vals.some(function(v){return typeof v==="number"&&isFinite(v);});
+      if(!anyValue){
+        failures++;
+        diagLog("読み取り結果が空でした（連続 "+failures+" 回）: "+JSON.stringify(data));
+        return failures<5;
+      }
+      failures=0;
+      count++;
+      showData(data);
+      return true;
+    }
+    try{
+      if(typeof device.streamDataList==="function"){
+        streamIterator=device.streamDataList(measurements, intervalMs);
+        for await (var data of streamIterator){
+          if(gen!==streamGen || !connected) break;
+          if(!handleLibraryData(data)){
+            setStatus("err","読み取りが続けて失敗したため停止しました。センサーとの距離や電源、赤ランプの点滅を確認して、切断してから接続し直してください。診断ログをコピーして送ると切り分けに役立ちます。");
+            break;
+          }
+        }
+      }else{
+        // Fallback if the library build has no stream API.
+        diagLog("streamDataList が無いため readDataList の繰り返しで読みます");
+        while(gen===streamGen && connected){
+          var t0=performance.now();
+          try{
+            var d=await device.readDataList(measurements);
+            if(gen!==streamGen || !connected) break;
+            if(!handleLibraryData(d)){
+              setStatus("err","読み取りが続けて失敗したため停止しました。センサーとの距離や電源、赤ランプの点滅を確認して、切断してから接続し直してください。診断ログをコピーして送ると切り分けに役立ちます。");
+              break;
+            }
+          }catch(err){
+            failures++;
+            diagLog("読み取り失敗（連続 "+failures+" 回）: "+(err&&err.message?err.message:String(err)));
+            if(failures>=5){
+              setStatus("err","読み取りが続けて失敗したため停止しました。センサーとの距離や電源を確認して、切断してから接続し直してください。",
+                err&&err.message?String(err.message):String(err));
+              break;
+            }
+          }
+          var wait=intervalMs-(performance.now()-t0);
+          if(wait>0) await sleep(wait);
+        }
+      }
+    }catch(err){
+      if(gen===streamGen && connected){
+        diagLog("連続読み取りでエラー: "+(err&&err.message?err.message:String(err)));
+        setStatus("err","読み取りでエラーが起きたため停止しました。切断してから接続し直してください。診断ログをコピーして送ると切り分けに役立ちます。",
+          err&&err.message?String(err.message):String(err));
+      }
+    }
+    if(gen===streamGen) streaming=false;
+    updateStats();
+  }
+
+  function onDisconnected(reason){
+    var wasConnected=connected;
+    connected=false;
+    stopStream();
+    connectBtn.disabled=false;
+    if(wasConnected){
+      setStatus("warn","センサーとの接続が切れました。再び試すときは、赤いランプの点滅を確認して「温度センサーに接続」を押してください。",
+        reason ? String(reason) : "");
+      $("tempNote").textContent="接続が切れました。上の温度は最後に届いた値です。";
+    }
+    updateStats();
+  }
+
+  connectBtn.addEventListener("click", async function(){
+    if(connected || connecting) return;
+    if(!navigator.bluetooth){
+      setStatus("err","このブラウザではWeb Bluetoothが使えません。ChromeまたはEdgeで、HTTPSのページから開いてください。",
+        "Firefox・Safari・iPhone／iPadのブラウザは対応していません。HTMLファイルを直接開く形（file://）でも使えない場合があります。");
+      return;
+    }
+    if(!secure){
+      setStatus("warn","このページは安全な接続（HTTPSまたはlocalhost）で開かれていないため、Web Bluetoothが使えない可能性があります。HTTPSの埋め込み版／公開リンクから開いてください。それでも試す場合は、もう一度押してください。");
+      secure=true; // second press proceeds so the failure, if any, is visible
+      return;
+    }
+    connecting=true;
+    connectBtn.disabled=true;
+    var DeviceClass;
+    try{
+      DeviceClass=await loadLibrary();
+    }catch(err){
+      connecting=false; connectBtn.disabled=false;
+      setStatus("err","接続用ライブラリ（pasco-ble）を読み込めませんでした。インターネット接続が必要です。接続を確認して、もう一度押してください。",
+        err && err.message ? String(err.message) : String(err));
+      return;
+    }
+
+    diagNotifyCount=0; diagNotifyByKey={};
+    rawMode=false; lastRaw=null; lastRawTemp=null; rawSeq=0;
+    device=new DeviceClass({
+      logLevel:"debug",
+      emitNotificationEvents:true,
+      logger:{ error:diagLogger("error"), warn:diagLogger("warn"), info:diagLogger("info"), debug:diagLogger("debug") }
+    });
+    diagLog("接続を開始します（pasco-ble 0.3.70、詳細ログ有効）");
+    if(device.on){
+      device.on("disconnected", function(e){ diagLog("event disconnected: "+JSON.stringify(e||{})); onDisconnected(e && e.reason); });
+      device.on("notification", function(e){
+        var data=(e&&e.data)||[];
+        diagNotifyCount++;
+        var key="serviceId="+(e&&e.serviceId)+" firstByte="+(data[0]!==undefined?data[0]:"-")+" len="+data.length;
+        diagNotifyByKey[key]=(diagNotifyByKey[key]||0)+1;
+        var parsed=decodeRawTemp(data);
+        if(diagNotifyCount<=30 || diagNotifyCount%50===0){
+          diagLog("notification #"+diagNotifyCount+" "+key+" bytes=["+hexBytes(data)+"]"+
+            (parsed?(" raw="+parsed.raw+" temp="+fmtTemp(parsed.temp)+"℃"):""));
+        }
+        if(parsed){
+          var firstRaw=!rawMode;
+          rawMode=true; lastRaw=parsed.raw; lastRawTemp=parsed.temp; rawSeq++;
+          if(firstRaw){
+            diagLog("生データ経路を検出しました: [c0 00 05 lo hi] を直接換算します（raw="+parsed.raw+
+              " → "+fmtTemp(parsed.temp)+"℃）。ライブラリ経由の温度は使わず、二重に数えません。");
+          }
+          // 取得回数は生データを受け取った回数で数え、表示・グラフ・CSVもこの値を使う。
+          if(connected && tempName){
+            if(!startTime) startTime=performance.now();
+            count++;
+            var d={}; d[tempName]=parsed.temp;
+            showData(d, parsed.raw);
+          }
+        }
+      });
+      device.on("sensorsReady", function(e){ diagLog("event sensorsReady: "+JSON.stringify(e||{})); });
+      device.on("stateChange", function(e){ diagLog("event stateChange: "+JSON.stringify(e||{})); });
+      device.on("error", function(e){ diagLog("event error: "+((e&&e.error&&e.error.message)||(e&&e.message)||JSON.stringify(e||{}))); });
+    }
+
+    var picked;
+    try{
+      setStatus("","デバイス選択画面を開いています。本体番号577-540の温度センサーを選んでください。");
+      picked=await device.scan();
+    }catch(err){
+      connecting=false; connectBtn.disabled=false;
+      var msg=err && err.message ? String(err.message) : String(err);
+      if(err && (err.name==="NotFoundError" || /cancel/i.test(msg))){
+        setStatus("warn","デバイスの選択がキャンセルされました。センサーの赤いランプが点滅していることを確認して、もう一度押してください。");
+      }else{
+        setStatus("err","デバイスの検索に失敗しました。Bluetoothがオンか、センサーの電源と赤いランプの点滅を確認してください。",msg);
+      }
+      return;
+    }
+    if(!picked || picked.length===0){
+      connecting=false; connectBtn.disabled=false;
+      setStatus("warn","デバイスの選択がキャンセルされました。センサーの赤いランプが点滅していることを確認して、もう一度押してください。");
+      return;
+    }
+
+    try{
+      setStatus("","接続しています…");
+      await device.connect(picked[0]);
+    }catch(err){
+      connecting=false; connectBtn.disabled=false;
+      setStatus("err","接続に失敗しました。SPARKvueなど他のアプリがセンサーと接続していないか、センサーが近くにあるかを確認して、電源を入れ直してから試してください。",
+        err && err.message ? String(err.message) : String(err));
+      return;
+    }
+    connecting=false;
+    connected=true;
+
+    $("devName").textContent=device.name || asName(picked[0]) || "—";
+    $("devSerial").textContent=device.serialId || "—";
+    try{ sensors=(device.getSensorList()||[]).map(asName); }catch(e){ sensors=[]; }
+    var sensorList=$("sensorList"); sensorList.innerHTML="";
+    sensors.forEach(function(s){
+      var span=document.createElement("span"); span.textContent=s; sensorList.appendChild(span);
+    });
+    $("deviceSection").hidden=false;
+
+    try{ measurements=(device.getMeasurementList()||[]).map(asName); }catch(e){ measurements=[]; }
+    units={};
+    measurements.forEach(function(name){
+      try{ units[name]=device.getMeasurementUnit(name)||""; }catch(e){ units[name]=""; }
+    });
+
+    if(measurements.length===0){
+      setStatus("warn","接続できましたが、測定項目の一覧を取得できませんでした。切断して、電源を入れ直してから接続し直してください。診断ログをコピーして送ると切り分けに役立ちます。");
+      diagLog("測定項目が0件でした。センサー: "+sensors.join(", "));
+      return;
+    }
+
+    tempName = measurements.indexOf("Temperature")>=0 ? "Temperature"
+      : (measurements.filter(function(n){return /temp/i.test(n);})[0] || null);
+    buildTable();
+    lastTemp=null; lastChangedAt=null; lastData={};
+    diagLog("接続完了: "+(device.name||"")+" / ID "+(device.serialId||"")+" / センサー "+sensors.join(", "));
+    diagLog("測定項目("+measurements.length+"件): "+measurements.map(function(n){return n+" ["+(units[n]||"")+"]";}).join(", "));
+    if(tempName){
+      $("tempName").textContent=tempName;
+      $("tempUnit").textContent=" ℃";
+      $("tempNote").textContent="プローブを握ったり、ぬるま湯に入れたりして、値が動くか見てください。";
+      setStatus("ok","接続できました。測定項目は "+measurements.length+" 件で、間隔 "+(intervalMs/1000)+" 秒で読み取っています。温度の値と取得速度（個／秒）を見てください。");
+    }else{
+      $("tempName").textContent="（温度項目が見つかりません）";
+      $("tempValue").textContent="—";
+      $("tempNote").textContent="装置の測定項目に Temperature がありませんでした。下の表で全項目を確認してください。";
+      setStatus("warn","接続できましたが、測定項目に Temperature がありませんでした（項目: "+measurements.join(", ")+"）。下の表の現在値と、診断ログをコピーして送ってください。");
+      diagLog("Temperature 項目が見つかりませんでした");
+    }
+    startStream();
+  });
+
+  disconnectBtn.addEventListener("click", async function(){
+    if(!connected && !device){
+      setStatus("warn","まだ接続していません。切断するものはありません。先に「温度センサーに接続」を押してください。");
+      return;
+    }
+    stopStream();
+    var wasConnected=connected;
+    connected=false;
+    try{ if(device) await device.disconnect(); }catch(e){ /* already disconnected */ }
+    connectBtn.disabled=false;
+    if(wasConnected){
+      setStatus("ok","切断しました。取得回数と平均の取得速度、グラフは上の表示のまま残しています。");
+      $("tempNote").textContent="切断しました。上の温度は最後に届いた値です。";
+    }
+    updateStats();
+  });
+
+  // interval selection
+  Array.prototype.forEach.call(document.querySelectorAll(".intervalBtn"),function(btn){
+    btn.addEventListener("click",function(){
+      intervalMs=Number(btn.getAttribute("data-ms"))||500;
+      Array.prototype.forEach.call(document.querySelectorAll(".intervalBtn"),function(b){
+        b.setAttribute("aria-pressed", b===btn?"true":"false");
+      });
+      diagLog("読み取り間隔を "+intervalMs+"ms にしました");
+      if(connected){
+        setStatus("ok","読み取り間隔を "+(intervalMs/1000)+" 秒に変えて、取得回数を数え直しています。");
+        startStream();
+      }else{
+        setStatus("","読み取り間隔を "+(intervalMs/1000)+" 秒にしました。接続するとこの間隔で読み取ります。");
+      }
+    });
+  });
+
+  function resultText(){
+    var elapsed=startTime?(performance.now()-startTime)/1000:0;
+    var lines=["ワイヤレス温度計接続テスト結果（PS-3201）",
+      "デバイス: "+($("devName").textContent||"—")+" / ID: "+($("devSerial").textContent||"—"),
+      "センサー: "+(sensors.length?sensors.join(", "):"（未接続）"),
+      "測定項目("+measurements.length+"件): "+(measurements.length?measurements.map(function(n){return n+" ["+(units[n]||"")+"]";}).join(", "):"（未接続）"),
+      "読み取り間隔: "+(intervalMs/1000)+"秒",
+      "取得回数: "+count+"回 / 経過: "+elapsed.toFixed(1)+"秒 / 平均: "+(elapsed>0.2?(count/elapsed).toFixed(2):"—")+"個/秒",
+      "最後に値が変わった時刻: "+(lastChangedAt?clockText(lastChangedAt):"—"),
+      "通知の累計: "+diagNotifyCount+" 内訳: "+JSON.stringify(diagNotifyByKey)];
+    if(lastRaw!==null){
+      lines.push("最新の生データ raw: "+lastRaw+" / 換算温度: "+fmtTemp(lastRawTemp)+"℃"+
+        "（T = raw×0.00268127−46.85、生データを直接換算）");
+    }
+    if(demoMode) lines.push("※グラフはデモデータを表示中（実機の測定値ではありません）");
+    for(var n in lastData) lines.push(n+": "+fmt(lastData[n])+" "+(n===tempName?"℃":(units[n]||"")));
+    if(tempName && lastData[tempName]===undefined) lines.push(tempName+": （まだ値が届いていません）");
+    return lines.join("\n");
+  }
+  async function copyText(text, okMsg){
+    try{ await navigator.clipboard.writeText(text); setStatus("ok",okMsg); }
+    catch(e){ setStatus("warn","コピーできませんでした。下の文を長押し／選択してコピーしてください。",text); }
+  }
+  $("copyBtn").addEventListener("click",function(){
+    copyText(resultText(),"結果をコピーしました。そのまま貼り付けて送れます。");
+  });
+
+  // graph buttons
+  $("csvBtn").addEventListener("click",function(){
+    if(!records.length){
+      setStatus("warn","CSVに保存する記録がまだありません。接続して温度が届くか、「デモデータ表示」を押してから保存してください。");
+      return;
+    }
+    var lines=[];
+    if(demoMode) lines.push("# デモデータ（実機の測定値ではありません）");
+    lines.push("elapsed_s,clock,temperature_C,raw");
+    records.forEach(function(r){
+      lines.push(r.t.toFixed(2)+","+clockText(r.wall)+","+r.temp.toFixed(2)+","+(r.raw===null||r.raw===undefined?"":r.raw));
+    });
+    var blob=new Blob([lines.join("\n")+"\n"],{type:"text/csv"});
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download=(demoMode?"temperature_demo_":"temperature_")+new Date().toISOString().replace(/[:.]/g,"-")+".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); },1000);
+    diagLog("CSVを保存しました（"+records.length+"点"+(demoMode?"、デモデータ":"")+"）");
+    setStatus("ok","CSVを保存しました（"+records.length+"点"+(demoMode?"、デモデータです":"")+"）。");
+  });
+  $("demoBtn").addEventListener("click",function(){
+    demoMode=true;
+    $("demoBadge").className="demobadge on";
+    records=[];
+    var base=new Date(); graphStartWall=base;
+    for(var i=0;i<=120;i++){
+      var t=i*0.5;
+      var temp=22+8*(1-Math.exp(-t/18))+0.15*Math.sin(t/3);
+      records.push({t:t, wall:new Date(base.getTime()+t*1000), temp:temp});
+    }
+    $("tempValue").textContent=fmtTemp(records[records.length-1].temp);
+    $("tempNote").textContent="デモデータを表示中です（実機の測定値ではありません）。接続して値が届くと実測に切り替わります。";
+    updateRecordInfo(); drawGraph();
+    diagLog("デモデータを表示しました（室温からぬるま湯へ入れた想定の曲線、60秒分）");
+    setStatus("warn","デモデータを表示しています（実機の測定値ではありません）。グラフとCSV保存、「結果をコピー」の文面を確認できます。");
+  });
+  $("clearGraphBtn").addEventListener("click",function(){
+    records=[]; demoMode=false; graphStartWall=null;
+    $("demoBadge").className="demobadge";
+    updateRecordInfo(); drawGraph();
+    diagLog("グラフを消しました");
+  });
+
+  // diagnostics
+  $("diagOnce").addEventListener("click",async function(){
+    if(!connected || !device){
+      diagLog("温度を1回だけ読む: 未接続のため実行できません");
+      setStatus("warn","診断読み取りは接続後に使えます。先に「温度センサーに接続」を押してください。");
+      return;
+    }
+    if(!tempName){
+      diagLog("温度を1回だけ読む: Temperature 項目が無いため実行できません");
+      setStatus("warn","測定項目に Temperature が無いため、単独読み取りはできません。全項目は下の表と診断ログで確認してください。");
+      return;
+    }
+    stopStream();
+    await sleep(150);
+    diagLog("温度（"+tempName+"）を1回だけ読みます（連続読み取り停止）。通知の累計="+diagNotifyCount+" 内訳="+JSON.stringify(diagNotifyByKey));
+    var t0=performance.now();
+    var seqBefore=rawSeq;
+    try{
+      var libValue=await device.readData(tempName);
+      var ms=(performance.now()-t0).toFixed(0);
+      var v;
+      if(rawSeq>seqBefore){
+        // 応答の生データは通知側で数えて表示済み。ライブラリ値は使わない（二重計上防止）。
+        v=lastRawTemp;
+        diagLog("単独読み取り結果 ("+ms+"ms): raw="+lastRaw+" → "+tempName+" = "+fmtTemp(v)+"℃"+
+          "（生データを直接換算、ライブラリ値 "+fmt(libValue)+" は不使用）");
+      }else{
+        v=libValue;
+        diagLog("単独読み取り結果 ("+ms+"ms): "+tempName+" = "+fmt(v)+"℃（生データ応答が無くライブラリ値を使用）");
+        var data={}; data[tempName]=v;
+        count++; if(!startTime) startTime=performance.now();
+        showData(data);
+      }
+      diagLog("通知の累計="+diagNotifyCount+" 内訳="+JSON.stringify(diagNotifyByKey));
+      setStatus("ok","温度を1回読みました: "+fmtTemp(v)+" ℃。連続読み取りに戻すときは「連続読み取りを再開」を押してください。");
+    }catch(err){
+      diagLog("単独読み取り失敗: "+(err&&err.message?err.message:String(err)));
+      setStatus("err","温度の単独読み取りに失敗しました。診断ログをコピーして送ってください。",
+        err&&err.message?String(err.message):String(err));
+    }
+  });
+  $("diagResume").addEventListener("click",function(){
+    if(!connected){
+      setStatus("warn","連続読み取りは接続後に再開できます。先に「温度センサーに接続」を押してください。");
+      return;
+    }
+    if(streaming){ setStatus("ok","連続読み取りはすでに動いています。"); return; }
+    setStatus("ok","連続読み取りを再開します（間隔 "+(intervalMs/1000)+" 秒、取得回数は数え直し）。");
+    startStream();
+  });
+  $("diagCopy").addEventListener("click",function(){
+    var text=["ワイヤレス温度計診断ログ（PS-3201）",
+      "デバイス: "+($("devName").textContent||"—")+" / ID: "+($("devSerial").textContent||"—"),
+      "通知の累計: "+diagNotifyCount+" 内訳: "+JSON.stringify(diagNotifyByKey),
+      "最新の生データ raw: "+(lastRaw===null?"（まだありません）":lastRaw+" / 換算温度: "+fmtTemp(lastRawTemp)+"℃"),
+      "----"].concat(diagLines).join("\n");
+    copyText(text,"診断ログをコピーしました。そのまま貼り付けて送れます。");
+  });
+  $("diagClear").addEventListener("click",function(){
+    diagLines=[]; diagNotifyCount=0; diagNotifyByKey={};
+    $("diagLog").textContent="（まだ記録はありません）";
+  });
+
+  updateRecordInfo();
+  drawGraph();
+})();
+</script>
+</body>
+</html>
